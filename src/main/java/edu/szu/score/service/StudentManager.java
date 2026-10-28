@@ -1,5 +1,5 @@
 /*
-II
+W6-II
 定义StudentManager类，用 ArrayList<Student>存储学生信息，实现：
 - add：传入Student对象，将其添加到列表
 - removeById：找不到该学号时返回 false，不要抛异常；只删除第一个匹配项
@@ -7,7 +7,7 @@ II
 - findById：返回学生对象引用，找不到该学号时返回空
 - listAll：打印所有学生信息
 
-IV
+W6-IV
 为StudentManager添加2个方法：
 1. 接受命令行输入 add / remove（ById） / update（Score） / find（ById） / list（All）和它们各自所需的参数，switch选择并调用相应方法。非法输入打印提示让用户重输而不抛出异常
 2.命令行菜单，do-while 循环

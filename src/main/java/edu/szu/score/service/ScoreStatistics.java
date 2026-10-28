@@ -1,8 +1,8 @@
 /*
-III-i
+W6-III-i
 生成 ScoreStatistics类：按科目计算StudentManager中学生的 平均分、最高分、最低分，返回 double[]
 
-III-ii
+W6-III-ii
 修改：只保留一个public方法，返回值是二维数组double[][]
 
 */

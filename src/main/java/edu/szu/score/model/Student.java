@@ -1,11 +1,11 @@
 /*
-I-i
+W6-I-i
 定义一个Student类：学号(int)、姓名(String)、三门课成绩(int)，属性用 private，有构造方法和 toString
 
-I-ii
+W6-I-ii
 修改：路径改为 src/main/java/edu/szu/score/ ，包名 edu.szu.score ，后续全部如此。三门课程直接用 Course1, Course2, Course3命名，取消name和Id的setter
 
-I-iii
+W6-I-iii
 为3个分数都添加范围限制：分数在0到100之间，接收到超出范围的参数时抛出异常
 
 */

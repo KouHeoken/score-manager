@@ -1,5 +1,5 @@
 /*
-V
+W6-V
 编写Main.java，调用前面的方法，把它们接成一个能跑的程序
  */
 package edu.szu.score;

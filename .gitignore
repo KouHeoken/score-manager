@@ -1,0 +1,64 @@
+# Ex-I
+# [图片]
+# 根据当前的目录结构，编写.gitignore
+
+# ==================== Maven 构建产物 ====================
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+
+# ==================== Java 编译产物 ====================
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+
+# ==================== 主流 IDE 配置文件 ====================
+# VS Code (截图中已存在)
+.vscode/
+
+# IntelliJ IDEA (如果你之后用 IDEA 打开)
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# Eclipse
+.settings/
+.classpath
+.project
+bin/
+
+# NetBeans
+nbproject/private/
+nbbuild/
+dist/
+nbdist/
+
+# ==================== 操作系统生成文件 ====================
+# macOS
+.DS_Store
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Linux
+*~
+
+# ==================== 日志文件与临时文件 ====================
+*.log
+logs/
+*.tmp
+*.bak
+*.swp
