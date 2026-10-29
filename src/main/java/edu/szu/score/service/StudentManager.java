@@ -7,10 +7,18 @@ W6-II
 - findById：返回学生对象引用，找不到该学号时返回空
 - listAll：打印所有学生信息
 
-W6-IV
+W6-IV-i
 为StudentManager添加2个方法：
 1. 接受命令行输入 add / remove（ById） / update（Score） / find（ById） / list（All）和它们各自所需的参数，switch选择并调用相应方法。非法输入打印提示让用户重输而不抛出异常
 2.命令行菜单，do-while 循环
+
+W6-IV-ii
+改进add()和handleAdd()：检查学生是否已经存在，如果不存在，正常添加；如果存在，输出提示进行二次确认是否更改
+
+Exp2-I
+为StudentManager增加2个方法：
+1. 汇总每个学生的所有课程成绩——按总分降序排列；总分相同时，按学号升序。返回成绩单（一个列表）
+2. 调用方法1获取成绩单并输出
  */
 package edu.szu.score.service;
 
@@ -18,6 +26,7 @@ import edu.szu.score.model.Student;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Scanner;
 
@@ -39,15 +48,22 @@ public class StudentManager {
 
     /**
      * 添加学生
+     * 如果学号已存在，则不添加并返回 false
      *
      * @param student 待添加的学生对象
+     * @return 添加成功返回 true；学号已存在返回 false
      * @throws IllegalArgumentException student 为 null 时抛出
      */
-    public void add(Student student) {
+    public boolean add(Student student) {
         if (student == null) {
             throw new IllegalArgumentException("待添加的学生不能为 null");
         }
+        // 检查是否已存在相同学号
+        if (findById(student.getId()) != null) {
+            return false;
+        }
         students.add(student);
+        return true;
     }
 
     // ==================== 删 ====================
@@ -172,7 +188,8 @@ public class StudentManager {
      *
      * @param line 用户输入的一行命令
      */
-    public void handleCommand(String line) {
+    // 增加 Scanner 参数
+    public void handleCommand(String line, Scanner scanner) {
         if (line == null || line.isBlank()) {
             System.out.println("输入为空，请重新输入。");
             printUsage();
@@ -183,11 +200,14 @@ public class StudentManager {
         String cmd = parts[0].toLowerCase();
 
         switch (cmd) {
-            case "add"    -> handleAdd(parts);
+            // 传参给 handleAdd
+            case "add" -> handleAdd(parts, scanner);
             case "remove" -> handleRemove(parts);
             case "update" -> handleUpdate(parts);
-            case "find"   -> handleFind(parts);
-            case "list"   -> handleList(parts);
+            case "find" -> handleFind(parts);
+            case "list" -> handleList(parts);
+            case "report" -> handleReport(parts);
+            case "course" -> handleCourseReport(parts);
             default -> {
                 System.out.println("未知命令：" + parts[0] + "，请重新输入。");
                 printUsage();
@@ -216,7 +236,7 @@ public class StudentManager {
             } else if (cmd.equals("help")) {
                 printUsage();
             } else {
-                handleCommand(line);
+                handleCommand(line, scanner);
             }
         } while (running);
 
@@ -225,8 +245,7 @@ public class StudentManager {
     }
 
     // ==================== 各命令的具体处理 ====================
-
-    private void handleAdd(String[] parts) {
+    private void handleAdd(String[] parts, Scanner scanner) {
         if (parts.length != 6) {
             System.out.println("用法：add <学号> <姓名> <Course1> <Course2> <Course3>");
             return;
@@ -235,13 +254,39 @@ public class StudentManager {
         Integer c1 = parseInt(parts[3]);
         Integer c2 = parseInt(parts[4]);
         Integer c3 = parseInt(parts[5]);
+
         if (id == null || c1 == null || c2 == null || c3 == null) {
             System.out.println("学号和成绩必须是整数，请重新输入。");
             return;
         }
+
         try {
-            add(new Student(id, parts[2], c1, c2, c3));
-            System.out.println("已添加学生：" + parts[2] + "（学号 " + id + "）");
+            // 先构造临时对象，这会校验成绩是否越界
+            Student newStudent = new Student(id, parts[2], c1, c2, c3);
+
+            // 尝试添加
+            if (add(newStudent)) {
+                System.out.println("已添加学生：" + parts[2] + "（学号 " + id + "）");
+            } else {
+                // 添加失败，说明学号已存在，进行二次确认
+                Student existing = findById(id);
+                System.out.println("\n⚠️ 学号 " + id + " 的学生已存在！");
+                System.out.println("原记录: " + existing);
+                System.out.println("新提交: " + newStudent);
+                System.out.print("是否用新成绩覆盖原记录？(y/n): ");
+
+                // 从控制台读取下一行确认
+                String confirm = scanner.hasNextLine() ? scanner.nextLine().trim().toLowerCase() : "n";
+                if (confirm.equals("y") || confirm.equals("yes")) {
+                    // 因为 name 和 id 不可变，所以只更新成绩
+                    existing.setCourse1(newStudent.getCourse1());
+                    existing.setCourse2(newStudent.getCourse2());
+                    existing.setCourse3(newStudent.getCourse3());
+                    System.out.println("✅ 已更新学号 " + id + " 的成绩。");
+                } else {
+                    System.out.println("已取消操作，原记录未改变。");
+                }
+            }
         } catch (IllegalArgumentException e) {
             System.out.println("添加失败：" + e.getMessage());
         }
@@ -313,6 +358,27 @@ public class StudentManager {
         listAll();
     }
 
+    private void handleReport(String[] parts) {
+        if (parts.length != 1) {
+            System.out.println("用法：report（不带参数）");
+            return;
+        }
+        printRankedStudents();
+    }
+    
+    private void handleCourseReport(String[] parts) {
+        if (parts.length != 2) {
+            System.out.println("用法：course <课程号1-3>");
+            return;
+        }
+        Integer courseNo = parseInt(parts[1]);
+        if (courseNo == null || courseNo < 1 || courseNo > 3) {
+            System.out.println("课程号必须是 1, 2 或 3。");
+            return;
+        }
+        new ScoreStatistics(getAll()).printCourseReport(courseNo);
+    }
+
     // ==================== 工具方法 ====================
 
     /** 解析整数，失败返回 null（不抛异常） */
@@ -331,9 +397,63 @@ public class StudentManager {
                   remove <学号>                                        按学号删除
                   update <学号> <课程号1-3> <新成绩>                   修改某科成绩
                   find   <学号>                                        按学号查询
-                  list                                                 列出全部学生
+                  list                                                 列出全部学生（录入顺序）
+                  report                                               输出成绩单（按总分降序排序）
+                  course <课程号1-3>                                   输出单科成绩报告（列表+统计+等级）
                   help                                                 显示本帮助
                   exit / quit                                          退出
                 提示：成绩范围 0~100，多个空格会被自动忽略。""");
+    }
+
+    // ==================== 成绩单排序与输出 ====================
+
+    /**
+     * 获取成绩单：汇总每个学生的所有课程成绩，按总分降序排列；
+     * 总分相同时，按学号升序排列。
+     *
+     * @return 排序后的学生列表（返回的是新列表，不会改变内部存储的原始顺序）
+     */
+    public List<Student> getRankedStudents() {
+        // 复制一份新列表进行排序，避免破坏原 ArrayList 的插入顺序
+        List<Student> sorted = new ArrayList<>(students);
+
+        // 排序规则：
+        // 1. 总分降序：o2.getTotal() 与 o1.getTotal() 比较
+        // 2. 总分相同 -> 学号升序：o1.getId() 与 o2.getId() 比较
+        sorted.sort(
+                Comparator.comparingInt(Student::getTotal).reversed()
+                        .thenComparingInt(Student::getId)
+        );
+
+        return sorted;
+    }
+
+    /**
+     * 调用 getRankedStudents() 获取成绩单并打印输出
+     */
+    public void printRankedStudents() {
+        List<Student> ranked = getRankedStudents();
+        if (ranked.isEmpty()) {
+            System.out.println("（暂无学生信息，无法生成成绩单）");
+            return;
+        }
+
+        System.out.println("========== 成绩单（按总分降序、学号升序） ==========");
+        System.out.printf("%-4s %-12s %-8s %-6s %-6s %-6s %-6s %-8s%n",
+                "排名", "学号", "姓名", "Course1", "Course2", "Course3", "总分", "平均分");
+        
+        int rank = 1;
+        for (Student s : ranked) {
+            System.out.printf("%-5d %-13d %-9s %-9d %-9d %-9d %-9d %-9.2f%n",
+                    rank++,
+                    s.getId(),
+                    s.getName(),
+                    s.getCourse1(),
+                    s.getCourse2(),
+                    s.getCourse3(),
+                    s.getTotal(),
+                    s.getAverage());
+        }
+        System.out.println("====================================================");
     }
 }
