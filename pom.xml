@@ -7,7 +7,7 @@
 
     <groupId>edu.szu.score</groupId>          <!-- 填你的学号 -->
     <artifactId>score-manager</artifactId>            <!-- 填你的项目名，如 score-manager -->
-    <version>1.0-SNAPSHOT</version>
+    <version>2.0</version>
 
     <properties>
         <maven.compiler.source>21</maven.compiler.source>

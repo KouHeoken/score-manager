@@ -12,13 +12,24 @@ Exp2-III
 3. 传入Map，统计等级分布：优秀（≥90）、良好（80-89）、中等（70-79）、及格（60-69）、不及格（<60），返回int[]
 4. 调用上述方法，输出课程成绩报告，包括成绩列表（按成绩降序）、统计信息、等级分布
 
+W9-I
+修改 ScoreStatistic 类：
+1. 定义一个接口 StudentRepository，有 readAll() 方法返回 List<Student>；ScoreStatistic 有该私有成员，构造方法传入 StudentRepository 初始化。（目的是用桩隔离文件依赖——真实实现读文件，桩返回预设数据，测试用桩验证筛选逻辑）
+2. 定义 FileStudentRepository 实现 StudentRepository 接口，构造方法传入文件`students.csv`读取学生数据（每行格式：学号,姓名,课程,成绩；用`BufferedReader`+`try-with-resources`+UTF-8）
+3. ScoreStatistic 新增方法：用Stream筛选出成绩≥60的学生，把及格学生写到`passing.csv`（用`BufferedWriter`+`try-with-resources`+UTF-8）
 */
-
 package edu.szu.score.service;
 
 import edu.szu.score.model.Student;
+import edu.szu.score.repository.StudentRepository;
 
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * 成绩统计类。
@@ -49,13 +60,14 @@ public class ScoreStatistics {
     public static final int GRADE_PASS = 3; // 及格
     public static final int GRADE_FAIL = 4; // 不及格
 
-    private final List<Student> students;
+    private final StudentRepository repository; // 依赖接口
 
-    public ScoreStatistics(List<Student> students) {
-        if (students == null) {
-            throw new IllegalArgumentException("学生列表不能为 null");
+    // 构造方法注入接口
+    public ScoreStatistics(StudentRepository repository) {
+        if (repository == null) {
+            throw new IllegalArgumentException("StudentRepository 不能为 null");
         }
-        this.students = students;
+        this.repository = repository;
     }
 
     // ==================== 原有的综合统计方法 ====================
@@ -66,10 +78,10 @@ public class ScoreStatistics {
      * @return double[3][3]，第一维为科目，第二维为 {平均分, 最高分, 最低分}
      */
     public double[][] stats() {
+        List<Student> students = repository.readAll(); // 每次调用时获取最新数据
         int n = students.size();
-        if (n == 0) {
-            throw new IllegalStateException("学生列表为空，无法统计成绩");
-        }
+        if (n == 0)
+            throw new IllegalStateException("学生列表为空，无法统计");
 
         double[] sum = new double[3];
         double[] max = { Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY };
@@ -106,6 +118,7 @@ public class ScoreStatistics {
      * @return Map<学生信息, 分数>
      */
     public Map<String, Integer> getSingleCourseScores(int courseNo) {
+        List<Student> students = repository.readAll();
         Map<String, Integer> scoreMap = new LinkedHashMap<>();
         for (Student s : students) {
             int score = switch (courseNo) {
@@ -198,6 +211,7 @@ public class ScoreStatistics {
      * @param courseNo 课程编号 1/2/3
      */
     public void printCourseReport(int courseNo) {
+        List<Student> students = repository.readAll();
         if (students.isEmpty()) {
             System.out.println("（暂无学生数据，无法生成课程报告）");
             return;
@@ -233,5 +247,45 @@ public class ScoreStatistics {
         System.out.println("  及格 (60-69): " + dist[GRADE_PASS] + " 人");
         System.out.println("  不及格(<60) : " + dist[GRADE_FAIL] + " 人");
         System.out.println("==========================================\n");
+    }
+    
+    // ==================== 新增：导出及格学生 ====================
+
+    /**
+     * 筛选成绩≥60的学生，并写入 passing.csv。
+     * 筛选规则：判定为及格学生（所有科目成绩均 ≥ 60）。
+     */
+    public void exportPassingStudents(String outputPath) {
+        List<Student> students = repository.readAll();
+
+        // 1. 使用 Stream 筛选及格学生 (各科成绩均大于等于60)
+        List<Student> passingStudents = students.stream()
+                .filter(s -> s.getCourse1() >= 60 && s.getCourse2() >= 60 && s.getCourse3() >= 60)
+                .collect(Collectors.toList());
+
+        if (passingStudents.isEmpty()) {
+            System.out.println("暂无及格学生，未生成文件。");
+            return;
+        }
+
+        // 2. 写入文件，try-with-resources 自动关闭，指定 UTF-8
+        Path path = Path.of(outputPath);
+        try (BufferedWriter writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
+            
+            // 写入表头
+            writer.write("学号,姓名,Course1,Course2,Course3");
+            writer.newLine();
+
+            // 写入数据
+            for (Student s : passingStudents) {
+                writer.write(String.format("%d,%s,%d,%d,%d",
+                        s.getId(), s.getName(), s.getCourse1(), s.getCourse2(), s.getCourse3()));
+                writer.newLine();
+            }
+            System.out.println("成功导出 " + passingStudents.size() + " 名及格学生至: " + outputPath);
+            
+        } catch (IOException e) {
+            throw new RuntimeException("导出及格学生文件失败: " + outputPath, e);
+        }
     }
 }

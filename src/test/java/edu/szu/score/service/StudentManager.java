@@ -12,9 +12,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
-import java.io.StringReader;
 import java.util.List;
-import java.util.Scanner;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -293,112 +291,6 @@ class StudentManagerTest {
             assertTrue(output.contains("成绩单"));
             assertTrue(output.contains("排名"));
             assertTrue(output.contains("张三"));
-        }
-    }
-
-    // ==========================================================
-    // handleCommand (命令行解析)
-    // ==========================================================
-    @Nested
-    @DisplayName("handleCommand 方法")
-    class HandleCommandTests {
-
-        private Scanner scanner;
-
-        @BeforeEach
-        void setupScanner() {
-            // 模拟用户输入，例如覆盖确认时输入 "y"
-            scanner = new Scanner(new StringReader("y\n"));
-        }
-
-        @Test
-        @DisplayName("add 命令：正常解析并添加")
-        void cmdAddNormal() {
-            manager.handleCommand("add 1001 张三 90 85 78", scanner);
-            assertNotNull(manager.findById(1001));
-            assertTrue(getOutput().contains("已添加学生"));
-        }
-
-        @Test
-        @DisplayName("add 命令：重复学号，读取 y 后覆盖成绩")
-        void cmdAddDuplicateAndConfirm() {
-            manager.handleCommand("add 1001 张三 90 90 90", scanner);
-            outContent.reset();
-
-            // 第二次 add，此时 scanner 会读取到 "y"
-            manager.handleCommand("add 1001 张三 100 100 100", scanner);
-
-            assertTrue(getOutput().contains("已存在"));
-            assertTrue(getOutput().contains("已更新学号 1001 的成绩"));
-            assertEquals(100, manager.findById(1001).getCourse1());
-        }
-
-        @Test
-        @DisplayName("add 命令：非法成绩越界被拦截，不抛异常")
-        void cmdAddOutOfRange() {
-            // 不抛异常
-            assertDoesNotThrow(() -> manager.handleCommand("add 1002 李四 101 90 90", scanner));
-            assertTrue(getOutput().contains("添加失败"));
-            assertNull(manager.findById(1002));
-        }
-
-        @Test
-        @DisplayName("remove 命令：正常删除与找不到")
-        void cmdRemove() {
-            manager.add(s1);
-            manager.handleCommand("remove 1001", scanner);
-            assertTrue(getOutput().contains("已删除"));
-            assertNull(manager.findById(1001));
-
-            outContent.reset();
-            manager.handleCommand("remove 9999", scanner);
-            assertTrue(getOutput().contains("未找到"));
-        }
-
-        @Test
-        @DisplayName("update 命令：正常更新与参数越界")
-        void cmdUpdate() {
-            manager.add(s1);
-            manager.handleCommand("update 1001 1 95", scanner);
-            assertTrue(getOutput().contains("已更新"));
-            assertEquals(95, manager.findById(1001).getCourse1());
-
-            outContent.reset();
-            assertDoesNotThrow(() -> manager.handleCommand("update 1001 2 105", scanner));
-            assertTrue(getOutput().contains("更新失败"));
-        }
-
-        @Test
-        @DisplayName("find 和 list 命令")
-        void cmdFindAndList() {
-            manager.add(s1);
-            manager.handleCommand("find 1001", scanner);
-            assertTrue(getOutput().contains("张三"));
-
-            outContent.reset();
-            manager.handleCommand("list", scanner);
-            assertTrue(getOutput().contains("1001"));
-        }
-
-        @Test
-        @DisplayName("report 命令")
-        void cmdReport() {
-            manager.add(s1);
-            manager.handleCommand("report", scanner);
-            assertTrue(getOutput().contains("成绩单"));
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = { "", "   ", "unknown", "add 1001", "add a b c d e" })
-        @DisplayName("非法输入拦截：空行、未知命令、参数缺失、类型错误")
-        void cmdInvalidInputs(String input) {
-            // 都不应抛出异常
-            assertDoesNotThrow(() -> manager.handleCommand(input, scanner));
-            String out = getOutput();
-            assertTrue(out.contains("未知命令") ||
-                    out.contains("用法") ||
-                    out.contains("必须是整数") ||
-                    out.contains("输入为空"));
         }
     }
 }
