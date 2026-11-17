@@ -6,7 +6,6 @@ W9-Ex
 package edu.szu.score.ui;
 
 import edu.szu.score.model.Student;
-import edu.szu.score.repository.StudentRepository;
 import edu.szu.score.service.ScoreStatistics;
 import edu.szu.score.service.StudentManager;
 
@@ -19,10 +18,16 @@ import java.util.Scanner;
 public class Menu {
 
     private final StudentManager manager;
+    private final ScoreStatistics stats;
     private final Scanner scanner;
 
     public Menu(StudentManager manager) {
+        if (manager == null) {
+            throw new IllegalArgumentException("StudentManager 不能为 null");
+        }
         this.manager = manager;
+        // 用 lambda 适配 StudentRepository，统计始终基于 manager 当前内存数据
+        this.stats = new ScoreStatistics(() -> manager.getAll());
         this.scanner = new Scanner(System.in);
     }
 
@@ -69,6 +74,7 @@ public class Menu {
             case "report" -> handleReport(parts);
             case "course" -> handleCourseReport(parts);
             case "export" -> handleExport(parts);
+            case "save" -> handleSave(parts);
             default -> {
                 System.out.println("未知命令：" + parts[0] + "，请重新输入。");
                 printUsage();
@@ -80,36 +86,36 @@ public class Menu {
 
     private void handleAdd(String[] parts, Scanner scanner) {
         if (parts.length != 6) {
-            System.out.println("用法：add <学号> <姓名> <Course1> <Course2> <Course3>");
+            System.out.println("用法：add <学号> <姓名> <语文> <数学> <英语>");
             return;
         }
         Integer id = parseInt(parts[1]);
-        Integer c1 = parseInt(parts[3]);
-        Integer c2 = parseInt(parts[4]);
-        Integer c3 = parseInt(parts[5]);
+        Integer chinese = parseInt(parts[3]);
+        Integer math = parseInt(parts[4]);
+        Integer english = parseInt(parts[5]);
 
-        if (id == null || c1 == null || c2 == null || c3 == null) {
+        if (id == null || chinese == null || math == null || english == null) {
             System.out.println("学号和成绩必须是整数，请重新输入。");
             return;
         }
 
         try {
-            Student newStudent = new Student(id, parts[2], c1, c2, c3);
+            Student newStudent = new Student(id, parts[2], chinese, math, english);
             if (manager.add(newStudent)) {
                 System.out.println("已添加学生：" + parts[2] + "（学号 " + id + "）");
             } else {
                 Student existing = manager.findById(id);
-                System.out.println("\n⚠️ 学号 " + id + " 的学生已存在！");
+                System.out.println("\n提示：学号 " + id + " 的学生已存在！");
                 System.out.println("原记录: " + existing);
                 System.out.println("新提交: " + newStudent);
                 System.out.print("是否用新成绩覆盖原记录？(y/n): ");
 
                 String confirm = scanner.hasNextLine() ? scanner.nextLine().trim().toLowerCase() : "n";
                 if (confirm.equals("y") || confirm.equals("yes")) {
-                    existing.setCourse1(newStudent.getCourse1());
-                    existing.setCourse2(newStudent.getCourse2());
-                    existing.setCourse3(newStudent.getCourse3());
-                    System.out.println("✅ 已更新学号 " + id + " 的成绩。");
+                    existing.setChinese(newStudent.getChinese());
+                    existing.setMath(newStudent.getMath());
+                    existing.setEnglish(newStudent.getEnglish());
+                    System.out.println("已更新学号 " + id + " 的成绩。");
                 } else {
                     System.out.println("已取消操作，原记录未改变。");
                 }
@@ -139,19 +145,19 @@ public class Menu {
 
     private void handleUpdate(String[] parts) {
         if (parts.length != 4) {
-            System.out.println("用法：update <学号> <课程号1-3> <新成绩>");
+            System.out.println("用法：update <学号> <语文|数学|英语> <新成绩>");
             return;
         }
         Integer id = parseInt(parts[1]);
-        Integer courseNo = parseInt(parts[2]);
         Integer score = parseInt(parts[3]);
-        if (id == null || courseNo == null || score == null) {
-            System.out.println("学号、课程号、成绩都必须是整数，请重新输入。");
+        if (id == null || score == null) {
+            System.out.println("学号和成绩必须是整数，请重新输入。");
             return;
         }
         try {
-            if (manager.updateScore(id, courseNo, score)) {
-                System.out.println("已更新学号 " + id + " 的 Course" + courseNo + " 为 " + score + "。");
+            if (manager.updateScore(id, parts[2], score)) {
+                System.out.println("已更新学号 " + id + " 的"
+                        + ScoreStatistics.courseName(parts[2]) + "为 " + score + "。");
             } else {
                 System.out.println("未找到学号 " + id + " 的学生。");
             }
@@ -191,39 +197,55 @@ public class Menu {
             System.out.println("用法：report（不带参数）");
             return;
         }
-        manager.printRankedStudents();
+        stats.printRankedStudents();
     }
 
     // ==================== ScoreStatistics 相关命令 ====================
 
     private void handleCourseReport(String[] parts) {
         if (parts.length != 2) {
-            System.out.println("用法：course <课程号1-3>");
+            System.out.println("用法：course <语文|数学|英语>");
             return;
         }
-        Integer courseNo = parseInt(parts[1]);
-        if (courseNo == null || courseNo < 1 || courseNo > 3) {
-            System.out.println("课程号必须是 1, 2 或 3。");
-            return;
+        try {
+            stats.printCourseReport(parts[1]);
+        } catch (IllegalArgumentException e) {
+            System.out.println("课程报告生成失败：" + e.getMessage());
         }
-        // 使用 Lambda 表达式动态适配 StudentRepository 接口
-        StudentRepository repo = () -> manager.getAll();
-        ScoreStatistics stats = new ScoreStatistics(repo);
-        stats.printCourseReport(courseNo);
     }
 
     private void handleExport(String[] parts) {
-        if (parts.length != 2) {
-            System.out.println("用法：export <文件路径>");
+        if (parts.length != 1 && parts.length != 2) {
+            System.out.println("用法：export [文件路径]（默认 passing.csv）");
             return;
         }
-
-        StudentRepository repo = () -> manager.getAll();
-        ScoreStatistics stats = new ScoreStatistics(repo);
         try {
-            stats.exportPassingStudents(parts[1]);
+            if (parts.length == 1) {
+                stats.exportPassingStudents();
+            } else {
+                stats.exportPassingStudents(parts[1]);
+            }
         } catch (RuntimeException e) {
             System.out.println("导出失败：" + e.getMessage());
+        }
+    }
+
+    // ==================== 文件写入命令 ====================
+
+    private void handleSave(String[] parts) {
+        if (parts.length != 1 && parts.length != 2) {
+            System.out.println("用法：save [文件路径]（默认 students.csv）");
+            return;
+        }
+        try {
+            if (parts.length == 1) {
+                manager.writeToFile();
+            } else {
+                manager.writeToFile(parts[1]);
+            }
+            System.out.println("学生信息已保存。");
+        } catch (RuntimeException e) {
+            System.out.println("保存失败：" + e.getMessage());
         }
     }
 
@@ -240,16 +262,17 @@ public class Menu {
     private static void printUsage() {
         System.out.println("""
                 可用命令：
-                  add    <学号> <姓名> <Course1> <Course2> <Course3>   添加学生
-                  remove <学号>                                        按学号删除
-                  update <学号> <课程号1-3> <新成绩>                   修改某科成绩
-                  find   <学号>                                        按学号查询
-                  list                                                 列出全部学生
-                  report                                               输出成绩单（按总分降序）
-                  course <课程号1-3>                                   输出单科成绩报告
-                  export <文件路径>                                    导出及格学生到 CSV
-                  help                                                 显示本帮助
-                  exit / quit                                          退出
-                提示：成绩范围 0~100。""");
+                  add    <学号> <姓名> <语文> <数学> <英语>   添加学生
+                  remove <学号>                              按学号删除
+                  update <学号> <语文|数学|英语> <新成绩>     修改某科成绩
+                  find   <学号>                              按学号查询
+                  list                                       列出全部学生
+                  report                                     输出成绩单（按总分降序）
+                  course <语文|数学|英语>                     输出单科成绩报告
+                  export [文件路径]                          导出及格学生（默认 passing.csv）
+                  save   [文件路径]                          保存全部学生（默认 students.csv）
+                  help                                       显示本帮助
+                  exit / quit                                退出
+                提示：成绩范围 0~100；课程名也可写作 1=语文、2=数学、3=英语。""");
     }
 }

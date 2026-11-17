@@ -21,6 +21,7 @@ W9-I
 package edu.szu.score.service;
 
 import edu.szu.score.model.Student;
+import edu.szu.score.repository.FileStudentRepository;
 import edu.szu.score.repository.StudentRepository;
 
 import java.io.BufferedWriter;
@@ -28,41 +29,47 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * 成绩统计类。
- * 既保留了原有的二维数组综合统计，又新增了单科详细报告功能。
+ * 成绩统计类：综合统计、单科报告、成绩单排名、及格学生导出。
+ * 所有数据都通过构造时注入的 {@link StudentRepository} 获取，不直接依赖具体存储。
  */
 public class ScoreStatistics {
 
     /** 第一维：科目下标 */
-    public static final int COURSE1 = 0;
-    public static final int COURSE2 = 1;
-    public static final int COURSE3 = 2;
+    public static final int CHINESE = 0;
+    public static final int MATH = 1;
+    public static final int ENGLISH = 2;
 
     /** 第二维：统计量下标 */
     public static final int AVG = 0;
     public static final int MAX = 1;
     public static final int MIN = 2;
 
-    // 新增：统计信息数组的下标
+    // 统计信息数组的下标
     public static final int STAT_AVG = 0;
     public static final int STAT_MAX = 1;
     public static final int STAT_MIN = 2;
     public static final int STAT_PASS_RATE = 3;
 
-    // 新增：等级分布数组的下标
+    // 等级分布数组的下标
     public static final int GRADE_EXCELLENT = 0; // 优秀
     public static final int GRADE_GOOD = 1; // 良好
     public static final int GRADE_AVERAGE = 2; // 中等
     public static final int GRADE_PASS = 3; // 及格
     public static final int GRADE_FAIL = 4; // 不及格
 
-    private final StudentRepository repository; // 依赖接口
+    /** 默认导出的及格学生文件名 */
+    public static final String DEFAULT_PASSING_FILE = "passing.csv";
 
-    // 构造方法注入接口
+    private final StudentRepository repository;
+
     public ScoreStatistics(StudentRepository repository) {
         if (repository == null) {
             throw new IllegalArgumentException("StudentRepository 不能为 null");
@@ -70,15 +77,41 @@ public class ScoreStatistics {
         this.repository = repository;
     }
 
-    // ==================== 原有的综合统计方法 ====================
+    /**
+     * 校验课程名并返回规范名称。
+     * 接受 语文/数学/英语，也兼容 1/2/3 与 chinese/math/english 写法。
+     */
+    public static String courseName(String courseName) {
+        if (courseName == null || courseName.isBlank()) {
+            throw new IllegalArgumentException("课程名不能为空");
+        }
+        return switch (courseName.trim()) {
+            case "语文", "1", "chinese", "Chinese" -> "语文";
+            case "数学", "2", "math", "Math" -> "数学";
+            case "英语", "3", "english", "English" -> "英语";
+            default -> throw new IllegalArgumentException("课程名只能是 语文/数学/英语，当前：" + courseName);
+        };
+    }
+
+    /** 规范课程名对应的科目下标 */
+    private static int courseIndex(String name) {
+        return switch (name) {
+            case "语文" -> CHINESE;
+            case "数学" -> MATH;
+            case "英语" -> ENGLISH;
+            default -> throw new IllegalArgumentException("课程名只能是 语文/数学/英语，当前：" + name);
+        };
+    }
+
+    // ==================== 综合统计 ====================
 
     /**
      * 按科目统计平均分、最高分、最低分。
-     * 
+     *
      * @return double[3][3]，第一维为科目，第二维为 {平均分, 最高分, 最低分}
      */
     public double[][] stats() {
-        List<Student> students = repository.readAll(); // 每次调用时获取最新数据
+        List<Student> students = repository.readAll(); // 每次调用读取仓储最新数据
         int n = students.size();
         if (n == 0)
             throw new IllegalStateException("学生列表为空，无法统计");
@@ -88,7 +121,7 @@ public class ScoreStatistics {
         double[] min = { Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY };
 
         for (Student s : students) {
-            int[] scores = { s.getCourse1(), s.getCourse2(), s.getCourse3() };
+            int[] scores = { s.getChinese(), s.getMath(), s.getEnglish() };
             for (int i = 0; i < 3; i++) {
                 int v = scores[i];
                 sum[i] += v;
@@ -108,26 +141,71 @@ public class ScoreStatistics {
         return result;
     }
 
-    // ==================== 新增：单科数据处理方法 ====================
+    // ==================== 成绩单（由 StudentManager 迁入，基于 repository） ====================
+
+    /**
+     * 获取成绩单：汇总每个学生的所有课程成绩，按总分降序排列；
+     * 总分相同时，按学号升序排列。
+     *
+     * @return 排序后的新列表，不改变仓储中的原始顺序
+     */
+    public List<Student> getRankedStudents() {
+        List<Student> sorted = new ArrayList<>(repository.readAll());
+        sorted.sort(
+                Comparator.comparingInt(Student::getTotal).reversed()
+                        .thenComparingInt(Student::getId)
+        );
+        return sorted;
+    }
+
+    /** 调用 getRankedStudents() 获取成绩单并打印输出 */
+    public void printRankedStudents() {
+        List<Student> ranked = getRankedStudents();
+        if (ranked.isEmpty()) {
+            System.out.println("（暂无学生信息，无法生成成绩单）");
+            return;
+        }
+
+        System.out.println("========== 成绩单（按总分降序、学号升序） ==========");
+        System.out.printf("%-4s %-12s %-8s %-6s %-6s %-6s %-6s %-8s%n",
+                "排名", "学号", "姓名", "语文", "数学", "英语", "总分", "平均分");
+
+        int rank = 1;
+        for (Student s : ranked) {
+            System.out.printf("%-5d %-13d %-9s %-9d %-9d %-9d %-9d %-9.2f%n",
+                    rank++,
+                    s.getId(),
+                    s.getName(),
+                    s.getChinese(),
+                    s.getMath(),
+                    s.getEnglish(),
+                    s.getTotal(),
+                    s.getAverage());
+        }
+        System.out.println("====================================================");
+    }
+
+    // ==================== 单科数据处理方法 ====================
 
     /**
      * 1. 获取学生单科成绩列表。
      * Key 使用 "姓名(学号)" 以避免同名同姓覆盖。
      *
-     * @param courseNo 课程编号 1/2/3
+     * @param courseName 课程名：语文 / 数学 / 英语
      * @return Map<学生信息, 分数>
      */
-    public Map<String, Integer> getSingleCourseScores(int courseNo) {
+    public Map<String, Integer> getSingleCourseScores(String courseName) {
+        String name = courseName(courseName);
+        int index = courseIndex(name);
         List<Student> students = repository.readAll();
         Map<String, Integer> scoreMap = new LinkedHashMap<>();
         for (Student s : students) {
-            int score = switch (courseNo) {
-                case 1 -> s.getCourse1();
-                case 2 -> s.getCourse2();
-                case 3 -> s.getCourse3();
-                default -> throw new IllegalArgumentException("课程编号只能是 1/2/3，当前：" + courseNo);
+            int score = switch (index) {
+                case CHINESE -> s.getChinese();
+                case MATH -> s.getMath();
+                case ENGLISH -> s.getEnglish();
+                default -> throw new IllegalArgumentException("课程名只能是 语文/数学/英语，当前：" + courseName);
             };
-            // 使用 "姓名(学号)" 作为 Key，保证唯一性
             String key = s.getName() + "(" + s.getId() + ")";
             scoreMap.put(key, score);
         }
@@ -138,15 +216,12 @@ public class ScoreStatistics {
      * 2. 传入单科成绩 Map，统计平均分、最高分、最低分、及格率。
      *
      * @param scores 单科成绩 Map
-     * @return double[4]，下标见 STAT_AVG, STAT_MAX, STAT_MIN, STAT_PASS_RATE（及格率以百分比
-     *         0-100 计）
+     * @return double[4]，下标见 STAT_AVG, STAT_MAX, STAT_MIN, STAT_PASS_RATE（及格率以百分比 0-100 计）
      */
     public double[] calculateStats(Map<String, Integer> scores) {
-        // 1. 传参错误：抛出 IllegalArgumentException
         if (scores == null) {
             throw new IllegalArgumentException("成绩 Map 不能为 null");
         }
-        // 2. 状态错误（没数据）：抛出 IllegalStateException
         if (scores.isEmpty()) {
             throw new IllegalStateException("成绩数据为空，无法统计");
         }
@@ -165,29 +240,28 @@ public class ScoreStatistics {
             }
         }
         int n = scores.size();
-        double avg = (double) sum / n;
-        double passRate = (double) passCount / n * 100.0;
-
-        return new double[] { avg, max, min, passRate };
+        return new double[] {
+                (double) sum / n,
+                max,
+                min,
+                (double) passCount / n * 100.0
+        };
     }
 
     /**
      * 3. 传入单科成绩 Map，统计等级分布。
      *
      * @param scores 单科成绩 Map
-     * @return int[5]，下标见 GRADE_EXCELLENT, GRADE_GOOD, GRADE_AVERAGE, GRADE_PASS,
-     *         GRADE_FAIL
+     * @return int[5]，下标见 GRADE_EXCELLENT, GRADE_GOOD, GRADE_AVERAGE, GRADE_PASS, GRADE_FAIL
      */
     public int[] calculateGradeDistribution(Map<String, Integer> scores) {
-        // 1. 传参错误：抛出 IllegalArgumentException
         if (scores == null) {
             throw new IllegalArgumentException("成绩 Map 不能为 null");
         }
-        // 2. 状态错误（没数据）：抛出 IllegalStateException
         if (scores.isEmpty()) {
             throw new IllegalStateException("成绩数据为空，无法统计");
         }
-        
+
         int[] dist = new int[5];
         for (int score : scores.values()) {
             if (score >= 90)
@@ -208,16 +282,17 @@ public class ScoreStatistics {
      * 4. 调用上述方法，输出指定课程的成绩报告。
      * 包含：成绩列表（降序）、统计信息、等级分布。
      *
-     * @param courseNo 课程编号 1/2/3
+     * @param courseName 课程名：语文 / 数学 / 英语
      */
-    public void printCourseReport(int courseNo) {
+    public void printCourseReport(String courseName) {
+        String subject = courseName(courseName);
         List<Student> students = repository.readAll();
         if (students.isEmpty()) {
             System.out.println("（暂无学生数据，无法生成课程报告）");
             return;
         }
 
-        Map<String, Integer> scores = getSingleCourseScores(courseNo);
+        Map<String, Integer> scores = getSingleCourseScores(courseName);
         double[] stats = calculateStats(scores);
         int[] dist = calculateGradeDistribution(scores);
 
@@ -226,19 +301,19 @@ public class ScoreStatistics {
         list.sort(Map.Entry.<String, Integer>comparingByValue().reversed()
                 .thenComparing(Map.Entry.comparingByKey()));
 
-        System.out.printf("\n========== Course%d 成绩报告 ==========\n", courseNo);
+        System.out.printf("\n========== %s成绩报告 ==========%n", subject);
 
         System.out.println("【成绩列表（降序）】");
         int rank = 1;
         for (Map.Entry<String, Integer> entry : list) {
-            System.out.printf("  第%2d名  %-15s : %3d 分\n", rank++, entry.getKey(), entry.getValue());
+            System.out.printf("  第%2d名  %-15s : %3d 分%n", rank++, entry.getKey(), entry.getValue());
         }
 
         System.out.println("\n【统计信息】");
-        System.out.printf("  平均分: %.2f\n", stats[STAT_AVG]);
-        System.out.printf("  最高分: %.0f\n", stats[STAT_MAX]);
-        System.out.printf("  最低分: %.0f\n", stats[STAT_MIN]);
-        System.out.printf("  及格率: %.2f%%\n", stats[STAT_PASS_RATE]);
+        System.out.printf("  平均分: %.2f%n", stats[STAT_AVG]);
+        System.out.printf("  最高分: %.0f%n", stats[STAT_MAX]);
+        System.out.printf("  最低分: %.0f%n", stats[STAT_MIN]);
+        System.out.printf("  及格率: %.2f%%%n", stats[STAT_PASS_RATE]);
 
         System.out.println("\n【等级分布】");
         System.out.println("  优秀 (≥90)  : " + dist[GRADE_EXCELLENT] + " 人");
@@ -248,19 +323,27 @@ public class ScoreStatistics {
         System.out.println("  不及格(<60) : " + dist[GRADE_FAIL] + " 人");
         System.out.println("==========================================\n");
     }
-    
-    // ==================== 新增：导出及格学生 ====================
+
+    // ==================== 导出及格学生 ====================
+
+    /** 筛选三科均 ≥60 的学生，导出到默认的 passing.csv */
+    public void exportPassingStudents() {
+        exportPassingStudents(DEFAULT_PASSING_FILE);
+    }
 
     /**
-     * 筛选成绩≥60的学生，并写入 passing.csv。
-     * 筛选规则：判定为及格学生（所有科目成绩均 ≥ 60）。
+     * 筛选三科均 ≥60 的学生，导出到指定文件。
+     * 每行格式：学号\t姓名\t语文成绩\t数学成绩\t英语成绩（无表头，UTF-8）。
      */
     public void exportPassingStudents(String outputPath) {
+        if (outputPath == null || outputPath.isBlank()) {
+            throw new IllegalArgumentException("导出文件路径不能为空");
+        }
         List<Student> students = repository.readAll();
 
-        // 1. 使用 Stream 筛选及格学生 (各科成绩均大于等于60)
+        // 使用 Stream 筛选及格学生（所有科目成绩均 ≥ 60）
         List<Student> passingStudents = students.stream()
-                .filter(s -> s.getCourse1() >= 60 && s.getCourse2() >= 60 && s.getCourse3() >= 60)
+                .filter(s -> s.getChinese() >= 60 && s.getMath() >= 60 && s.getEnglish() >= 60)
                 .collect(Collectors.toList());
 
         if (passingStudents.isEmpty()) {
@@ -268,22 +351,14 @@ public class ScoreStatistics {
             return;
         }
 
-        // 2. 写入文件，try-with-resources 自动关闭，指定 UTF-8
+        // try-with-resources 自动关闭流，指定 UTF-8
         Path path = Path.of(outputPath);
         try (BufferedWriter writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
-            
-            // 写入表头
-            writer.write("学号,姓名,Course1,Course2,Course3");
-            writer.newLine();
-
-            // 写入数据
             for (Student s : passingStudents) {
-                writer.write(String.format("%d,%s,%d,%d,%d",
-                        s.getId(), s.getName(), s.getCourse1(), s.getCourse2(), s.getCourse3()));
+                writer.write(FileStudentRepository.formatLine(s));
                 writer.newLine();
             }
             System.out.println("成功导出 " + passingStudents.size() + " 名及格学生至: " + outputPath);
-            
         } catch (IOException e) {
             throw new RuntimeException("导出及格学生文件失败: " + outputPath, e);
         }

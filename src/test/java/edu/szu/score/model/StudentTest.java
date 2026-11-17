@@ -27,16 +27,16 @@ class StudentTest {
 
     private static final int VALID_ID = 2021150001;
     private static final String VALID_NAME = "张三";
-    private static final int VALID_C1 = 90;
-    private static final int VALID_C2 = 85;
-    private static final int VALID_C3 = 78;
-    private static final int VALID_TOTAL = VALID_C1 + VALID_C2 + VALID_C3; // 253
+    private static final int VALID_CHINESE = 90;
+    private static final int VALID_MATH = 85;
+    private static final int VALID_ENGLISH = 78;
+    private static final int VALID_TOTAL = VALID_CHINESE + VALID_MATH + VALID_ENGLISH; // 253
 
     private Student student;
 
     @BeforeEach
     void setUp() {
-        student = new Student(VALID_ID, VALID_NAME, VALID_C1, VALID_C2, VALID_C3);
+        student = new Student(VALID_ID, VALID_NAME, VALID_CHINESE, VALID_MATH, VALID_ENGLISH);
         System.out.println("[BeforeEach] 创建测试对象: " + student);
     }
 
@@ -47,9 +47,9 @@ class StudentTest {
         // （异常测试中 setter 抛异常但原值不变，所以这里依然成立）
         // 2) 释放引用，帮助 GC
         assertAll(
-                () -> assertTrue(isInRange(student.getCourse1()), "Course1 越界"),
-                () -> assertTrue(isInRange(student.getCourse2()), "Course2 越界"),
-                () -> assertTrue(isInRange(student.getCourse3()), "Course3 越界"));
+                () -> assertTrue(isInRange(student.getChinese()), "语文越界"),
+                () -> assertTrue(isInRange(student.getMath()), "数学越界"),
+                () -> assertTrue(isInRange(student.getEnglish()), "英语越界"));
         student = null;
         System.out.println("[AfterEach] 清理完毕\n");
     }
@@ -72,9 +72,9 @@ class StudentTest {
             assertAll(
                     () -> assertEquals(1, s.getId()),
                     () -> assertEquals("李四", s.getName()),
-                    () -> assertEquals(60, s.getCourse1()),
-                    () -> assertEquals(70, s.getCourse2()),
-                    () -> assertEquals(80, s.getCourse3()));
+                    () -> assertEquals(60, s.getChinese()),
+                    () -> assertEquals(70, s.getMath()),
+                    () -> assertEquals(80, s.getEnglish()));
         }
 
         @Test
@@ -87,15 +87,17 @@ class StudentTest {
         }
 
         @Test
-        @DisplayName("异常：成绩为 -1 抛 IllegalArgumentException，异常信息含课程名与非法值")
+        @DisplayName("异常：成绩为 -1 抛 IllegalArgumentException，异常信息含科目名与非法值")
         void constructorWithNegativeScore() {
             IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                     () -> new Student(1, "x", -1, 60, 60));
-            assertTrue(ex.getMessage().contains("Course1"));
+            assertTrue(ex.getMessage().contains("语文"));
             assertTrue(ex.getMessage().contains("-1"));
 
-            assertThrows(IllegalArgumentException.class, () -> new Student(1, "x", 60, -1, 60));
-            assertThrows(IllegalArgumentException.class, () -> new Student(1, "x", 60, 60, -1));
+            ex = assertThrows(IllegalArgumentException.class, () -> new Student(1, "x", 60, -1, 60));
+            assertTrue(ex.getMessage().contains("数学"));
+            ex = assertThrows(IllegalArgumentException.class, () -> new Student(1, "x", 60, 60, -1));
+            assertTrue(ex.getMessage().contains("英语"));
         }
 
         @Test
@@ -137,9 +139,9 @@ class StudentTest {
         @DisplayName("三门课 getter 返回构造时的值")
         void scoreGetters() {
             assertAll(
-                    () -> assertEquals(VALID_C1, student.getCourse1()),
-                    () -> assertEquals(VALID_C2, student.getCourse2()),
-                    () -> assertEquals(VALID_C3, student.getCourse3()));
+                    () -> assertEquals(VALID_CHINESE, student.getChinese()),
+                    () -> assertEquals(VALID_MATH, student.getMath()),
+                    () -> assertEquals(VALID_ENGLISH, student.getEnglish()));
         }
     }
 
@@ -153,56 +155,56 @@ class StudentTest {
         @Test
         @DisplayName("正常值：setter 更新成功")
         void setterWithNormalValues() {
-            student.setCourse1(50);
-            student.setCourse2(60);
-            student.setCourse3(70);
+            student.setChinese(50);
+            student.setMath(60);
+            student.setEnglish(70);
             assertAll(
-                    () -> assertEquals(50, student.getCourse1()),
-                    () -> assertEquals(60, student.getCourse2()),
-                    () -> assertEquals(70, student.getCourse3()));
+                    () -> assertEquals(50, student.getChinese()),
+                    () -> assertEquals(60, student.getMath()),
+                    () -> assertEquals(70, student.getEnglish()));
         }
 
         @Test
         @DisplayName("边界值：0 与 100 都能设置")
         void setterWithBoundaryValues() {
-            assertDoesNotThrow(() -> student.setCourse1(Student.MIN_SCORE));
-            assertEquals(0, student.getCourse1());
+            assertDoesNotThrow(() -> student.setChinese(Student.MIN_SCORE));
+            assertEquals(0, student.getChinese());
 
-            assertDoesNotThrow(() -> student.setCourse1(Student.MAX_SCORE));
-            assertEquals(100, student.getCourse1());
+            assertDoesNotThrow(() -> student.setChinese(Student.MAX_SCORE));
+            assertEquals(100, student.getChinese());
 
-            assertDoesNotThrow(() -> student.setCourse2(0));
-            assertEquals(0, student.getCourse2());
+            assertDoesNotThrow(() -> student.setMath(0));
+            assertEquals(0, student.getMath());
 
-            assertDoesNotThrow(() -> student.setCourse3(100));
-            assertEquals(100, student.getCourse3());
+            assertDoesNotThrow(() -> student.setEnglish(100));
+            assertEquals(100, student.getEnglish());
         }
 
         @Test
-        @DisplayName("异常：Course1 越界抛异常且原值不变")
-        void setterCourse1OutOfRange() {
-            int original = student.getCourse1();
-            assertThrows(IllegalArgumentException.class, () -> student.setCourse1(-1));
-            assertThrows(IllegalArgumentException.class, () -> student.setCourse1(101));
-            assertEquals(original, student.getCourse1(), "异常抛出后原值不应被修改");
+        @DisplayName("异常：语文越界抛异常且原值不变")
+        void setterChineseOutOfRange() {
+            int original = student.getChinese();
+            assertThrows(IllegalArgumentException.class, () -> student.setChinese(-1));
+            assertThrows(IllegalArgumentException.class, () -> student.setChinese(101));
+            assertEquals(original, student.getChinese(), "异常抛出后原值不应被修改");
         }
 
         @Test
-        @DisplayName("异常：Course2 越界抛异常且原值不变")
-        void setterCourse2OutOfRange() {
-            int original = student.getCourse2();
-            assertThrows(IllegalArgumentException.class, () -> student.setCourse2(-1));
-            assertThrows(IllegalArgumentException.class, () -> student.setCourse2(101));
-            assertEquals(original, student.getCourse2());
+        @DisplayName("异常：数学越界抛异常且原值不变")
+        void setterMathOutOfRange() {
+            int original = student.getMath();
+            assertThrows(IllegalArgumentException.class, () -> student.setMath(-1));
+            assertThrows(IllegalArgumentException.class, () -> student.setMath(101));
+            assertEquals(original, student.getMath());
         }
 
         @Test
-        @DisplayName("异常：Course3 越界抛异常且原值不变")
-        void setterCourse3OutOfRange() {
-            int original = student.getCourse3();
-            assertThrows(IllegalArgumentException.class, () -> student.setCourse3(-1));
-            assertThrows(IllegalArgumentException.class, () -> student.setCourse3(101));
-            assertEquals(original, student.getCourse3());
+        @DisplayName("异常：英语越界抛异常且原值不变")
+        void setterEnglishOutOfRange() {
+            int original = student.getEnglish();
+            assertThrows(IllegalArgumentException.class, () -> student.setEnglish(-1));
+            assertThrows(IllegalArgumentException.class, () -> student.setEnglish(101));
+            assertEquals(original, student.getEnglish());
         }
     }
 
@@ -229,8 +231,8 @@ class StudentTest {
         @Test
         @DisplayName("setter 修改后总分同步变化")
         void totalAfterSetter() {
-            student.setCourse1(100);
-            assertEquals(100 + VALID_C2 + VALID_C3, student.getTotal());
+            student.setChinese(100);
+            assertEquals(100 + VALID_MATH + VALID_ENGLISH, student.getTotal());
         }
     }
 
@@ -277,9 +279,9 @@ class StudentTest {
             assertAll(
                     () -> assertTrue(s.contains(String.valueOf(VALID_ID))),
                     () -> assertTrue(s.contains(VALID_NAME)),
-                    () -> assertTrue(s.contains(String.valueOf(VALID_C1))),
-                    () -> assertTrue(s.contains(String.valueOf(VALID_C2))),
-                    () -> assertTrue(s.contains(String.valueOf(VALID_C3))),
+                    () -> assertTrue(s.contains(String.valueOf(VALID_CHINESE))),
+                    () -> assertTrue(s.contains(String.valueOf(VALID_MATH))),
+                    () -> assertTrue(s.contains(String.valueOf(VALID_ENGLISH))),
                     () -> assertTrue(s.contains(String.valueOf(VALID_TOTAL))),
                     () -> assertTrue(s.contains("84.33")));
         }
@@ -316,7 +318,7 @@ class StudentTest {
         @Test
         @DisplayName("不同 id 不相等")
         void differentIdNotEquals() {
-            Student other = new Student(VALID_ID + 1, VALID_NAME, VALID_C1, VALID_C2, VALID_C3);
+            Student other = new Student(VALID_ID + 1, VALID_NAME, VALID_CHINESE, VALID_MATH, VALID_ENGLISH);
             assertFalse(student.equals(other));
         }
 
@@ -360,7 +362,7 @@ class StudentTest {
         @Test
         @DisplayName("不同 id 的 hashCode 不同（本项目实现如此，非 JLS 强制）")
         void differentIdDifferentHashCode() {
-            Student other = new Student(VALID_ID + 1, VALID_NAME, VALID_C1, VALID_C2, VALID_C3);
+            Student other = new Student(VALID_ID + 1, VALID_NAME, VALID_CHINESE, VALID_MATH, VALID_ENGLISH);
             assertNotEquals(student.hashCode(), other.hashCode());
         }
     }

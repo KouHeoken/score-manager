@@ -10,73 +10,92 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
 
+/**
+ * 基于文件的学生数据仓储。
+ *
+ * <p>约定每行 5 个字段，用制表符分隔，无表头：
+ * 学号\t姓名\t语文成绩\t数学成绩\t英语成绩</p>
+ */
 public class FileStudentRepository implements StudentRepository {
 
-    private final String filePath;
+    private final Path path;
 
     public FileStudentRepository(String filePath) {
-        this.filePath = filePath;
+        if (filePath == null || filePath.isBlank()) {
+            throw new IllegalArgumentException("文件路径不能为空");
+        }
+        this.path = Path.of(filePath);
     }
 
     @Override
     public List<Student> readAll() {
         List<Student> students = new ArrayList<>();
-        Path path = Path.of(filePath);
 
         if (!Files.exists(path)) {
-            System.out.println("警告：文件不存在 -> " + filePath);
+            System.out.println("警告：文件不存在 -> " + path);
             return students;
         }
 
-        // 临时存储：学号 -> 成绩数组 [c1, c2, c3]
-        Map<Integer, int[]> scoreMap = new HashMap<>();
-        Map<Integer, String> nameMap = new HashMap<>();
-
-        // 使用 try-with-resources 自动关闭流，指定 UTF-8 编码
+        // try-with-resources 自动关闭流，指定 UTF-8 编码
         try (BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
             String line;
-            boolean isFirstLine = true;
+            int lineNo = 0;
             while ((line = reader.readLine()) != null) {
-                if (isFirstLine && line.contains("学号")) { // 跳过表头
-                    isFirstLine = false;
+                lineNo++;
+                if (line.isBlank()) {
                     continue;
                 }
-                isFirstLine = false;
-
-                String[] parts = line.split(",");
-                if (parts.length < 4)
-                    continue; // 格式不对跳过
-
-                int id = Integer.parseInt(parts[0].trim());
-                String name = parts[1].trim();
-                String course = parts[2].trim();
-                int score = Integer.parseInt(parts[3].trim());
-
-                nameMap.put(id, name);
-                int[] scores = scoreMap.computeIfAbsent(id, k -> new int[3]);
-
-                // 根据课程名分配到对应的成绩位（假设课程名为 "Course1", "Course2", "Course3"）
-                switch (course.toLowerCase()) {
-                    case "course1" -> scores[0] = score;
-                    case "course2" -> scores[1] = score;
-                    case "course3" -> scores[2] = score;
-                    default -> {
-                        /* 未知课程忽略 */ }
+                Student student = parseLine(line);
+                if (student == null) {
+                    System.out.println("警告：跳过格式错误行（第 " + lineNo + " 行） -> " + line);
+                } else {
+                    students.add(student);
                 }
             }
         } catch (IOException e) {
-            throw new RuntimeException("读取学生文件失败: " + filePath, e);
-        }
-
-        // 组装 Student 对象
-        for (Map.Entry<Integer, int[]> entry : scoreMap.entrySet()) {
-            int id = entry.getKey();
-            int[] s = entry.getValue();
-            students.add(new Student(id, nameMap.get(id), s[0], s[1], s[2]));
+            throw new RuntimeException("读取学生文件失败: " + path, e);
         }
 
         return students;
+    }
+
+    /** 把学生格式化为一行：学号\t姓名\t语文成绩\t数学成绩\t英语成绩 */
+    public static String formatLine(Student student) {
+        if (student == null) {
+            throw new IllegalArgumentException("学生不能为 null");
+        }
+        return String.format("%d\t%s\t%d\t%d\t%d",
+                student.getId(), student.getName(),
+                student.getChinese(), student.getMath(), student.getEnglish());
+    }
+
+    /**
+     * 解析一行学生数据；格式不符、字段非数字或成绩越界时返回 null（由调用方决定如何提示）。
+     */
+    public static Student parseLine(String line) {
+        if (line == null || line.isBlank()) {
+            return null;
+        }
+        String[] parts = line.split("\t", -1);
+        if (parts.length != 5) {
+            return null;
+        }
+        try {
+            int id = Integer.parseInt(parts[0].trim());
+            String name = parts[1].trim();
+            if (name.isEmpty()) {
+                return null;
+            }
+            int chinese = Integer.parseInt(parts[2].trim());
+            int math = Integer.parseInt(parts[3].trim());
+            int english = Integer.parseInt(parts[4].trim());
+            return new Student(id, name, chinese, math, english);
+        } catch (IllegalArgumentException e) {
+            // 数字格式错误或成绩越界都视为格式错误行
+            return null;
+        }
     }
 }

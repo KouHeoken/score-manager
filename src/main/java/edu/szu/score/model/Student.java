@@ -25,17 +25,17 @@ public class Student {
 
     private int id; // 学号
     private String name; // 姓名
-    private int course1; // 课程1成绩
-    private int course2; // 课程2成绩
-    private int course3; // 课程3成绩
+    private int chinese; // 语文成绩
+    private int math; // 数学成绩
+    private int english; // 英语成绩
 
     /** 全参构造：学号、姓名在创建时确定；成绩越界直接拒绝创建 */
-    public Student(int id, String name, int course1, int course2, int course3) {
+    public Student(int id, String name, int chinese, int math, int english) {
         this.id = id;
         this.name = name;
-        this.course1 = checkScore(course1, "Course1");
-        this.course2 = checkScore(course2, "Course2");
-        this.course3 = checkScore(course3, "Course3");
+        this.chinese = checkScore(chinese, "语文");
+        this.math = checkScore(math, "数学");
+        this.english = checkScore(english, "英语");
     }
 
     // ==================== getter（id、name 只读） ====================
@@ -50,28 +50,28 @@ public class Student {
 
     // ==================== 三门课成绩 getter / setter ====================
 
-    public int getCourse1() {
-        return course1;
+    public int getChinese() {
+        return chinese;
     }
 
-    public void setCourse1(int course1) {
-        this.course1 = checkScore(course1, "Course1");
+    public void setChinese(int chinese) {
+        this.chinese = checkScore(chinese, "语文");
     }
 
-    public int getCourse2() {
-        return course2;
+    public int getMath() {
+        return math;
     }
 
-    public void setCourse2(int course2) {
-        this.course2 = checkScore(course2, "Course2");
+    public void setMath(int math) {
+        this.math = checkScore(math, "数学");
     }
 
-    public int getCourse3() {
-        return course3;
+    public int getEnglish() {
+        return english;
     }
 
-    public void setCourse3(int course3) {
-        this.course3 = checkScore(course3, "Course3");
+    public void setEnglish(int english) {
+        this.english = checkScore(english, "英语");
     }
 
     // ==================== 校验 ====================
@@ -79,13 +79,13 @@ public class Student {
     /**
      * 校验成绩是否在 [0, 100] 内，合法则原样返回，否则抛 IllegalArgumentException
      *
-     * @param score      待校验成绩
-     * @param courseName 课程名，仅用于拼异常信息
+     * @param score       待校验成绩
+     * @param subjectName 科目名，仅用于拼异常信息
      */
-    private static int checkScore(int score, String courseName) {
+    private static int checkScore(int score, String subjectName) {
         if (score < MIN_SCORE || score > MAX_SCORE) {
             throw new IllegalArgumentException(
-                    courseName + " 成绩必须在 " + MIN_SCORE + "~" + MAX_SCORE
+                    subjectName + " 成绩必须在 " + MIN_SCORE + "~" + MAX_SCORE
                             + " 之间，当前值：" + score);
         }
         return score;
@@ -95,7 +95,7 @@ public class Student {
 
     /** 总分 */
     public int getTotal() {
-        return course1 + course2 + course3;
+        return chinese + math + english;
     }
 
     /** 平均分 */
@@ -108,8 +108,8 @@ public class Student {
     @Override
     public String toString() {
         return String.format(
-                "Student{学号=%d, 姓名='%s', Course1=%d, Course2=%d, Course3=%d, 总分=%d, 平均分=%.2f}",
-                id, name, course1, course2, course3, getTotal(), getAverage());
+                "Student{学号=%d, 姓名='%s', 语文=%d, 数学=%d, 英语=%d, 总分=%d, 平均分=%.2f}",
+                id, name, chinese, math, english, getTotal(), getAverage());
     }
 
     /** 学号相同即认为是同一个学生，方便 List/Set 去重 */

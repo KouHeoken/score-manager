@@ -23,41 +23,74 @@ Exp2-I
 package edu.szu.score.service;
 
 import edu.szu.score.model.Student;
+import edu.szu.score.repository.FileStudentRepository;
+import edu.szu.score.repository.StudentRepository;
 
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 
 /**
- * 学生信息管理：基于 ArrayList 的增删改查
+ * 学生信息管理：基于 ArrayList 的增删改查，数据由 StudentRepository 提供，
+ * 并可将当前数据写回文件。成绩单/统计功能已迁入 {@link ScoreStatistics}。
  */
 public class StudentManager {
 
-    /** 用 ArrayList 存储学生信息 */
-    private final List<Student> students = new ArrayList<>();
+    /** 默认数据文件名 */
+    public static final String DEFAULT_FILE_PATH = "students.csv";
 
-    
+    private final StudentRepository repository;
+    private final List<Student> students;
+
+    /** 默认构造方法：通过 StudentRepository 从 students.csv 读取数据 */
+    public StudentManager() {
+        this(DEFAULT_FILE_PATH);
+    }
+
+    /** 从指定文件读取数据 */
+    public StudentManager(String filePath) {
+        this(new FileStudentRepository(filePath));
+    }
+
+    /** 从任意仓储读取数据（便于测试时注入桩） */
+    public StudentManager(StudentRepository repository) {
+        if (repository == null) {
+            throw new IllegalArgumentException("StudentRepository 不能为 null");
+        }
+        this.repository = repository;
+        this.students = new ArrayList<>(repository.readAll());
+    }
+
     /** 返回只读的学生列表视图（防止外部直接 add/remove 破坏内部状态） */
     public List<Student> getAll() {
         return Collections.unmodifiableList(students);
     }
 
+    /**
+     * 从构造时注入的仓储重新读取数据，替换当前内存中的学生列表。
+     * 适用于数据源（如 students.csv）在程序外部被修改后需要同步的场景。
+     */
+    public void reload() {
+        students.clear();
+        students.addAll(repository.readAll());
+    }
+
     // ==================== 增 ====================
 
     /**
-     * 添加学生
-     * 如果学号已存在，则不添加并返回 false
+     * 添加学生；学号已存在时不添加并返回 false。
      *
-     * @param student 待添加的学生对象
-     * @return 添加成功返回 true；学号已存在返回 false
      * @throws IllegalArgumentException student 为 null 时抛出
      */
     public boolean add(Student student) {
         if (student == null) {
             throw new IllegalArgumentException("待添加的学生不能为 null");
         }
-        // 检查是否已存在相同学号
         if (findById(student.getId()) != null) {
             return false;
         }
@@ -67,17 +100,12 @@ public class StudentManager {
 
     // ==================== 删 ====================
 
-    /**
-     * 按学号删除学生，只删除第一个匹配项
-     *
-     * @param id 学号
-     * @return 删除成功返回 true；找不到该学号返回 false（不抛异常）
-     */
+    /** 按学号删除学生，只删除第一个匹配项；找不到返回 false，不抛异常 */
     public boolean removeById(int id) {
         for (int i = 0; i < students.size(); i++) {
             if (students.get(i).getId() == id) {
                 students.remove(i);
-                return true; // 立即返回，保证只删第一个
+                return true;
             }
         }
         return false;
@@ -86,71 +114,56 @@ public class StudentManager {
     // ==================== 改 ====================
 
     /**
-     * 更新指定一门课的成绩
+     * 更新指定一门课的成绩（courseName：语文 / 数学 / 英语，兼容 1/2/3 写法）。
      *
-     * @param id       学号
-     * @param courseNo 课程编号，只能为 1/2/3
-     * @param score    新成绩，必须在 0~100 之间
-     * @return 找不到该学号返回 false；找到并更新成功返回 true
-     * @throws IllegalArgumentException 分数越界时由 setter 抛出并传播；
-     *                                  courseNo 非法时也抛出该异常
+     * @throws IllegalArgumentException 分数越界或课程名非法时抛出
      */
-    public boolean updateScore(int id, int courseNo, int score) {
-        Student student = findById(id);
-        if (student == null) {
-            return false; // 找不到：返回 false，不抛异常
-        }
-        switch (courseNo) {
-            case 1 -> student.setCourse1(score); // 越界时 setter 抛 IllegalArgumentException，不捕获，向上传播
-            case 2 -> student.setCourse2(score);
-            case 3 -> student.setCourse3(score);
-            default -> throw new IllegalArgumentException("课程编号只能是 1/2/3，当前：" + courseNo);
-        }
-        return true;
-    }
-
-    /**
-     * 一次性更新三门课成绩（原子更新：全部合法才赋值）
-     *
-     * @return 找不到该学号返回 false；找到并更新成功返回 true
-     * @throws IllegalArgumentException 任一分数越界时抛出
-     */
-    public boolean updateScore(int id, int course1, int course2, int course3) {
+    public boolean updateScore(int id, String courseName, int score) {
         Student student = findById(id);
         if (student == null) {
             return false;
         }
-        // 先全部校验，避免"第一门已改、第二门抛异常"的半更新状态
-        validateScore(course1, "Course1");
-        validateScore(course2, "Course2");
-        validateScore(course3, "Course3");
-        student.setCourse1(course1);
-        student.setCourse2(course2);
-        student.setCourse3(course3);
+        switch (ScoreStatistics.courseName(courseName)) {
+            case "语文" -> student.setChinese(score); // 越界时 setter 抛异常，向上传播
+            case "数学" -> student.setMath(score);
+            case "英语" -> student.setEnglish(score);
+            default -> throw new IllegalArgumentException("课程名只能是 语文/数学/英语，当前：" + courseName);
+        }
+        return true;
+    }
+
+    /** 一次性更新三科成绩（原子更新：全部合法才赋值） */
+    public boolean updateScore(int id, int chinese, int math, int english) {
+        Student student = findById(id);
+        if (student == null) {
+            return false;
+        }
+        // 先全部校验，避免“第一门已改、第二门抛异常”的半更新状态
+        validateScore(chinese, "语文");
+        validateScore(math, "数学");
+        validateScore(english, "英语");
+        student.setChinese(chinese);
+        student.setMath(math);
+        student.setEnglish(english);
         return true;
     }
 
     /** 校验分数区间，越界抛 IllegalArgumentException（与 Student 内部校验语义一致） */
-    private static void validateScore(int score, String courseName) {
+    private static void validateScore(int score, String subjectName) {
         if (score < Student.MIN_SCORE || score > Student.MAX_SCORE) {
             throw new IllegalArgumentException(
-                    courseName + " 成绩必须在 " + Student.MIN_SCORE + "~" + Student.MAX_SCORE
+                    subjectName + " 成绩必须在 " + Student.MIN_SCORE + "~" + Student.MAX_SCORE
                             + " 之间，当前值：" + score);
         }
     }
 
     // ==================== 查 ====================
 
-    /**
-     * 按学号查找学生
-     *
-     * @param id 学号
-     * @return 列表中的学生对象引用；找不到返回 null
-     */
+    /** 按学号查找学生，返回列表中的对象引用；找不到返回 null */
     public Student findById(int id) {
         for (Student s : students) {
             if (s.getId() == id) {
-                return s; // 直接返回列表中的引用，不是副本
+                return s;
             }
         }
         return null;
@@ -168,56 +181,30 @@ public class StudentManager {
             System.out.println(s);
         }
     }
-    
-    // ==================== 成绩单排序与输出 ====================
 
-    /**
-     * 获取成绩单：汇总每个学生的所有课程成绩，按总分降序排列；
-     * 总分相同时，按学号升序排列。
-     *
-     * @return 排序后的学生列表（返回的是新列表，不会改变内部存储的原始顺序）
-     */
-    public List<Student> getRankedStudents() {
-        // 复制一份新列表进行排序，避免破坏原 ArrayList 的插入顺序
-        List<Student> sorted = new ArrayList<>(students);
+    // ==================== 写入文件 ====================
 
-        // 排序规则：
-        // 1. 总分降序：o2.getTotal() 与 o1.getTotal() 比较
-        // 2. 总分相同 -> 学号升序：o1.getId() 与 o2.getId() 比较
-        sorted.sort(
-                Comparator.comparingInt(Student::getTotal).reversed()
-                        .thenComparingInt(Student::getId)
-        );
-
-        return sorted;
+    /** 把当前全部学生写入默认的 students.csv */
+    public void writeToFile() {
+        writeToFile(DEFAULT_FILE_PATH);
     }
 
     /**
-     * 调用 getRankedStudents() 获取成绩单并打印输出
+     * 把当前全部学生写入指定文件。
+     * 每行格式：学号\t姓名\t语文成绩\t数学成绩\t英语成绩（无表头，UTF-8）。
      */
-    public void printRankedStudents() {
-        List<Student> ranked = getRankedStudents();
-        if (ranked.isEmpty()) {
-            System.out.println("（暂无学生信息，无法生成成绩单）");
-            return;
+    public void writeToFile(String filePath) {
+        if (filePath == null || filePath.isBlank()) {
+            throw new IllegalArgumentException("文件路径不能为空");
         }
-
-        System.out.println("========== 成绩单（按总分降序、学号升序） ==========");
-        System.out.printf("%-4s %-12s %-8s %-6s %-6s %-6s %-6s %-8s%n",
-                "排名", "学号", "姓名", "Course1", "Course2", "Course3", "总分", "平均分");
-        
-        int rank = 1;
-        for (Student s : ranked) {
-            System.out.printf("%-5d %-13d %-9s %-9d %-9d %-9d %-9d %-9.2f%n",
-                    rank++,
-                    s.getId(),
-                    s.getName(),
-                    s.getCourse1(),
-                    s.getCourse2(),
-                    s.getCourse3(),
-                    s.getTotal(),
-                    s.getAverage());
+        Path path = Path.of(filePath);
+        try (BufferedWriter writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
+            for (Student s : students) {
+                writer.write(FileStudentRepository.formatLine(s));
+                writer.newLine();
+            }
+        } catch (IOException e) {
+            throw new RuntimeException("写入学生文件失败: " + filePath, e);
         }
-        System.out.println("====================================================");
     }
 }
