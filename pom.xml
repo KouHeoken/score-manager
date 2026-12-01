@@ -55,6 +55,29 @@
                 </exclusion>
             </exclusions>
         </dependency>
+
+        <!-- W13-I-i：从 CSV 迁移到 MySQL 的 JDBC 访问层 -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-jdbc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <!-- 本机没有独立 MySQL 服务；测试用 H2 满足 Spring Boot 自动配置，用 MariaDB4j 做真实 SQL 验证 -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>ch.vorburger.mariaDB4j</groupId>
+            <artifactId>mariaDB4j</artifactId>
+            <version>3.3.1</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
