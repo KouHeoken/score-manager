@@ -31,6 +31,14 @@ W11-0-ii
 其他要求：
 对于本轮和以后的每轮对话，把提示词追加注释到源代码顶部。如果没有指明，则写到`Main.java`
  */
+/*
+W12-II-i
+@scene#54:"代码开发" 根据上一轮审定的“类+层+注解+依赖（写接口还是具体类）+公开方法+返回类型与失败语义”设计方案，分别实现 StudentController、StudentService、StudentServiceImpl、StudentRepository、FileStudentRepository 这5个类，把原来“承担了全部学生管理功能”的 StudentController 拆成 Controller、Service、Repository 三层，层与层之间依赖接口（构造器注入），保持原有 HTTP 端点与状态码语义不变。保留所有 .java 文件顶部原有提示词注释，本轮提示词追加到 Main.java。
+ */
+/*
+W12-II-ii
+@scene#54:"代码开发" 新增一个 InMemoryStudentRepository，用来换实现，验证分层是否真的隔离了变化
+ */
 package edu.szu.score;
 
 import edu.szu.score.service.StudentManager;

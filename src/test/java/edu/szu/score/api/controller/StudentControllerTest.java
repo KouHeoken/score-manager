@@ -1,5 +1,7 @@
 package edu.szu.score.api.controller;
 
+import edu.szu.score.repository.FileStudentRepository;
+import edu.szu.score.service.StudentServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.HttpStatus;
@@ -20,7 +22,8 @@ class StudentControllerTest {
     Path tempDir;
 
     private StudentController controller() {
-        return new StudentController(tempDir.resolve("students.csv").toString());
+        return new StudentController(new StudentServiceImpl(
+                new FileStudentRepository(tempDir.resolve("students.csv").toString())));
     }
 
     private static Map<String, Object> student(int id, String name, int chinese, int math, int english) {
