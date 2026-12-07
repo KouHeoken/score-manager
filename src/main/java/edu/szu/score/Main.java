@@ -31,6 +31,11 @@ W11-0-ii
 其他要求：
 对于本轮和以后的每轮对话，把提示词追加注释到源代码顶部。如果没有指明，则写到`Main.java`
  */
+/*
+W14-I-i
+@scene#55:"代码审查与改进" @"D:/新建文件夹/课/大二/JAVA/14.第14周AI日志.docx" 任务一：让AI审查 W13 已有代码的接口契约（统一响应、状态码、参数校验、异常处理），我逐条审定；任务二：按审定清单分四步补 Result/DTO/@Valid、全局异常处理器与日志，并实测验证。
+本轮提示词未指定具体源文件，按项目约定写在 Main.java；实际改动落在 api/dto、api/controller、api/ApiExceptionHandler、pom.xml 与测试。
+ */
 package edu.szu.score;
 
 import edu.szu.score.service.StudentManager;

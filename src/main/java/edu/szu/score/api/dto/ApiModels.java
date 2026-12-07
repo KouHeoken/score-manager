@@ -1,4 +1,13 @@
+/*
+W14-I-i
+为已有请求 DTO 补 @NotBlank/@Min/@Max/@NotNull 约束，配合 Controller 的 @Valid；响应 DTO 保持不可变。
+*/
 package edu.szu.score.api.dto;
+
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 
 import java.util.List;
 
@@ -15,15 +24,20 @@ public final class ApiModels {
     // ---------- 请求模型 ----------
 
     /** POST /api/students/{studentId}/scores：录入一条成绩记录 */
-    public record ScoreCreateRequest(String studentName, String courseName, int score) {
+    public record ScoreCreateRequest(@NotBlank(message = "姓名不能为空") String studentName,
+                                     @NotBlank(message = "课程名不能为空") String courseName,
+                                     @Min(value = 0, message = "成绩不能小于 0")
+                                     @Max(value = 100, message = "成绩不能大于 100") int score) {
     }
 
     /** PATCH /api/students/{studentId}/scores/{courseName}：修改单科成绩 */
-    public record ScoreUpdateRequest(int score) {
+    public record ScoreUpdateRequest(@Min(value = 0, message = "成绩不能小于 0")
+                                     @Max(value = 100, message = "成绩不能大于 100") int score) {
     }
 
     /** POST /api/auth/login：教师登录（无注册接口） */
-    public record LoginRequest(String account, String password) {
+    public record LoginRequest(@NotBlank(message = "账号不能为空") String account,
+                               @NotBlank(message = "密码不能为空") String password) {
     }
 
     // ---------- 响应模型 ----------

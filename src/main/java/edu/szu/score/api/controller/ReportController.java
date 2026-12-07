@@ -19,18 +19,25 @@ W11-I-ii
 根据`restful-api-design.md`中的设计，生成Controller（及必要的Service）。
 把本轮和上一轮的提示词（编号为W11-I-i）一起记录到Controller的源文件中
 */
+/*
+W14-I-i
+按审定清单把 ②③④ 的 JSON 响应统一包进 Result；text/plain 的报告文本仍按 Accept 原样返回。
+ */
 package edu.szu.score.api.controller;
 
 import edu.szu.score.api.dto.ApiModels.CourseReport;
 import edu.szu.score.api.dto.ApiModels.StudentReport;
+import edu.szu.score.api.dto.Result;
 import edu.szu.score.service.ReportService;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
@@ -51,14 +58,14 @@ public class ReportController {
 
     /** ② GET /api/reports/students/{studentId} → 200 OK */
     @GetMapping("/students/{studentId}")
-    public StudentReport studentReport(@PathVariable("studentId") int studentId) {
-        return reports.studentReport(studentId);
+    public ResponseEntity<Result<StudentReport>> studentReport(@PathVariable("studentId") int studentId) {
+        return ResponseEntity.ok(Result.ok("查询成功", reports.studentReport(studentId)));
     }
 
     /** ③ GET /api/reports/students → 200 OK，按平均分降序、同分按学号升序 */
     @GetMapping("/students")
-    public List<StudentReport> allStudentReports() {
-        return reports.allStudentReports();
+    public ResponseEntity<Result<List<StudentReport>>> allStudentReports() {
+        return ResponseEntity.ok(Result.ok("查询成功", reports.allStudentReports()));
     }
 
     /**
@@ -67,13 +74,15 @@ public class ReportController {
      */
     @GetMapping(value = "/courses/{courseName}",
             produces = { MediaType.APPLICATION_JSON_VALUE, MediaType.TEXT_PLAIN_VALUE })
-    public Object courseReport(@PathVariable("courseName") String courseName,
-                               @RequestHeader(value = "Accept", required = false,
-                                       defaultValue = MediaType.APPLICATION_JSON_VALUE) String accept) {
+    public ResponseEntity<Object> courseReport(@PathVariable("courseName") String courseName,
+                                               @RequestHeader(value = "Accept", required = false,
+                                                       defaultValue = MediaType.APPLICATION_JSON_VALUE) String accept) {
         CourseReport report = reports.courseReport(courseName);
         if (accept.contains(MediaType.TEXT_PLAIN_VALUE)) {
-            return report.reportText();
+            return ResponseEntity.ok()
+                    .contentType(new MediaType(MediaType.TEXT_PLAIN, StandardCharsets.UTF_8))
+                    .body(report.reportText());
         }
-        return report;
+        return ResponseEntity.ok(Result.ok("查询成功", report));
     }
 }

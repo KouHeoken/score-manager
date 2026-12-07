@@ -19,13 +19,19 @@ W11-I-ii
 根据`restful-api-design.md`中的设计，生成Controller（及必要的Service）。
 把本轮和上一轮的提示词（编号为W11-I-i）一起记录到Controller的源文件中
 */
+/*
+W14-I-i
+按审定清单给 ①⑤ 两个有请求体的接口加 @Valid，并把 ①⑤ 的响应包进 Result；⑥ 保持 204 无体。
+ */
 package edu.szu.score.api.controller;
 
 import edu.szu.score.api.AuthInterceptor;
 import edu.szu.score.api.dto.ApiModels.ModifyResult;
 import edu.szu.score.api.dto.ApiModels.ScoreCreateRequest;
 import edu.szu.score.api.dto.ApiModels.ScoreUpdateRequest;
+import edu.szu.score.api.dto.Result;
 import edu.szu.score.service.StudentCommandService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -55,19 +61,21 @@ public class StudentScoreController {
 
     /** ① POST /api/students/{studentId}/scores → 201 Created */
     @PostMapping("/{studentId}/scores")
-    public ResponseEntity<Void> createScore(@PathVariable("studentId") int studentId,
-                                            @RequestBody ScoreCreateRequest request) {
+    public ResponseEntity<Result<Void>> createScore(@PathVariable("studentId") int studentId,
+                                                    @Valid @RequestBody ScoreCreateRequest request) {
         commands.createScore(studentId, request.studentName(), request.courseName(), request.score());
-        return ResponseEntity.status(HttpStatus.CREATED).build();
+        return ResponseEntity.status(HttpStatus.CREATED).body(Result.ok("已录入成绩", null));
     }
 
     /** ⑤ PATCH /api/students/{studentId}/scores/{courseName} → 200 OK */
     @PatchMapping("/{studentId}/scores/{courseName}")
-    public ModifyResult updateScore(@PathVariable("studentId") int studentId,
-                                    @PathVariable("courseName") String courseName,
-                                    @RequestBody ScoreUpdateRequest request,
-                                    @RequestAttribute(AuthInterceptor.ACCOUNT_ATTRIBUTE) String operator) {
-        return commands.updateScore(studentId, courseName, request.score(), operator);
+    public ResponseEntity<Result<ModifyResult>> updateScore(
+            @PathVariable("studentId") int studentId,
+            @PathVariable("courseName") String courseName,
+            @Valid @RequestBody ScoreUpdateRequest request,
+            @RequestAttribute(AuthInterceptor.ACCOUNT_ATTRIBUTE) String operator) {
+        return ResponseEntity.ok(Result.ok("成绩已修改",
+                commands.updateScore(studentId, courseName, request.score(), operator)));
     }
 
     /** ⑥ DELETE /api/students/1001 → 204 No Content */

@@ -19,11 +19,17 @@ W11-I-ii
 根据`restful-api-design.md`中的设计，生成Controller（及必要的Service）。
 把本轮和上一轮的提示词（编号为W11-I-i）一起记录到Controller的源文件中
 */
+/*
+W14-I-i
+按审定清单把 ⑧⑨ 的只读响应统一包进 Result，保持端点无副作用。
+ */
 package edu.szu.score.api.controller;
 
 import edu.szu.score.api.dto.ApiModels.ChangeLog;
 import edu.szu.score.api.dto.ApiModels.ModificationCount;
+import edu.szu.score.api.dto.Result;
 import edu.szu.score.service.ScoreModificationService;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
@@ -47,19 +53,20 @@ public class StatisticsController {
 
     /** ⑧ GET /api/statistics/score-modifications → 200 OK */
     @GetMapping("/api/statistics/score-modifications")
-    public List<ModificationCount> allModificationCounts() {
-        return modifications.allCounts();
+    public ResponseEntity<Result<List<ModificationCount>>> allModificationCounts() {
+        return ResponseEntity.ok(Result.ok("查询成功", modifications.allCounts()));
     }
 
     /** ⑧ GET /api/statistics/students/{studentId}/score-modifications → 200 OK，未修改返回 0 */
     @GetMapping("/api/statistics/students/{studentId}/score-modifications")
-    public ModificationCount modificationCountOf(@PathVariable("studentId") int studentId) {
-        return new ModificationCount(studentId, modifications.countOf(studentId));
+    public ResponseEntity<Result<ModificationCount>> modificationCountOf(@PathVariable("studentId") int studentId) {
+        return ResponseEntity.ok(Result.ok("查询成功",
+                new ModificationCount(studentId, modifications.countOf(studentId))));
     }
 
     /** ⑨ GET /api/students/{studentId}/score-change-logs → 200 OK，按时间倒序 */
     @GetMapping("/api/students/{studentId}/score-change-logs")
-    public List<ChangeLog> changeLogsOf(@PathVariable("studentId") int studentId) {
-        return modifications.logsOf(studentId);
+    public ResponseEntity<Result<List<ChangeLog>>> changeLogsOf(@PathVariable("studentId") int studentId) {
+        return ResponseEntity.ok(Result.ok("查询成功", modifications.logsOf(studentId)));
     }
 }

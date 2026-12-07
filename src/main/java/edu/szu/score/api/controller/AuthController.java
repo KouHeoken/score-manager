@@ -19,12 +19,18 @@ W11-I-ii
 根据`restful-api-design.md`中的设计，生成Controller（及必要的Service）。
 把本轮和上一轮的提示词（编号为W11-I-i）一起记录到Controller的源文件中
 */
+/*
+W14-I-i
+按审定清单把 ⑦ 的 JSON 响应包进 Result，登录请求加 @Valid；退出保持 204 无体。
+ */
 package edu.szu.score.api.controller;
 
 import edu.szu.score.api.dto.ApiModels.LoginRequest;
 import edu.szu.score.api.dto.ApiModels.LoginResponse;
 import edu.szu.score.api.dto.ApiModels.OnlineCount;
+import edu.szu.score.api.dto.Result;
 import edu.szu.score.service.AuthService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -52,8 +58,9 @@ public class AuthController {
 
     /** ⑦ POST /api/auth/login → 200 OK，失败 401；本接口无需令牌 */
     @PostMapping("/login")
-    public LoginResponse login(@RequestBody LoginRequest request) {
-        return new LoginResponse(auth.login(request.account(), request.password()));
+    public ResponseEntity<Result<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
+        return ResponseEntity.ok(Result.ok("登录成功",
+                new LoginResponse(auth.login(request.account(), request.password()))));
     }
 
     /** ⑦ POST /api/auth/logout → 204 No Content，令牌失效且在线人数 -1 */
@@ -66,7 +73,7 @@ public class AuthController {
 
     /** ⑦ GET /api/auth/online-teachers/count → 200 OK，只读 */
     @GetMapping("/online-teachers/count")
-    public OnlineCount onlineTeachersCount() {
-        return new OnlineCount(auth.onlineCount());
+    public ResponseEntity<Result<OnlineCount>> onlineTeachersCount() {
+        return ResponseEntity.ok(Result.ok("查询成功", new OnlineCount(auth.onlineCount())));
     }
 }
